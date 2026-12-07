@@ -1,0 +1,8 @@
+market-sales/
+├─ app.py              ← Flask 서버 (필수)
+├─ requirements.txt    ← 설치할 패키지 목록 (필수)
+├─ .gitignore          ← Git 제외 목록 (필수, 방금 보낸 파일)
+├─ templates/
+│   └─ index.html      ← 화면 (필수, 반드시 templates 폴더 안)
+└─ data/               ← (선택) 실제 분석 결과
+    └─ sales.csv
