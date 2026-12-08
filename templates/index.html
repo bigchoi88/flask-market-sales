@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전통시장 월별 비교 대시보드</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0; --grid: #ececea;
+    --text-primary: #191919; --text-secondary: #666666; --accent: #257de0; --prev: #9c9c9c;
+    --good: #1b7a35; --bad: #c62f30;
+    /* 범주형 8색 (검증된 고정 순서) */
+    --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+    --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #111111; --surface-1: #191919; --border: #2e2e2e; --grid: #2a2a2a;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --prev: #777777;
+      --good: #4cc26a; --bad: #f07272;
+      --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05;
+      --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary);
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; font-size: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 18px 28px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 20px; }
+  .src { color: var(--text-secondary); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px;
+    background: #fff4d6; color: #7a5200; margin-left: 6px; font-weight: 600; }
+  main { padding: 20px 28px 40px; max-width: 1520px; margin: 0 auto; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .card .sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 12px; }
+  .sec-title { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 10px; padding-top: 14px; border-top: 2px solid var(--border); }
+  .sec-title h2 { margin: 0; font-size: 18px; }
+  .sec-title .sub { color: var(--text-secondary); font-size: 13px; }
+  .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; margin-right: 6px; vertical-align: 2px; }
+
+  .bar { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; margin-bottom: 14px; }
+  .bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .bar.main { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+  select, input[type=text], button { font: inherit; padding: 7px 10px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--surface-1); color: var(--text-primary); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:hover { filter: brightness(0.96); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { border: 0; border-radius: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg.big button { padding: 8px 14px; font-weight: 600; }
+  .seg.sm button { padding: 4px 10px; font-size: 12px; }
+  .spacer { flex: 1; }
+  .ctrls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ctrls select { padding: 4px 8px; font-size: 12px; }
+  .notice { display: none; margin: -4px 0 14px; padding: 10px 14px; border-radius: 8px; font-size: 13px;
+    background: #fff4d6; color: #5c3d00; border: 1px solid #f2d48a; }
+  .notice b { font-weight: 700; }
+
+  .kpi-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .kpi-head .ttl { font-weight: 700; font-size: 14px; }
+  .kpi-head .note { font-size: 12px; color: var(--text-secondary); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .kpis .card { margin-bottom: 0; }
+  .kpi .label { color: var(--text-secondary); font-size: 12px; }
+  .kpi .value { font-size: 24px; font-weight: 700; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .note { font-size: 12px; color: var(--text-secondary); }
+  .up { color: var(--good); font-weight: 600; }
+  .down { color: var(--bad); font-weight: 600; }
+
+  /* 시장별 비교: 왼쪽 선택 목록 고정 */
+  .compare { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .picker { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 24px); }
+  .picker input[type=text] { width: 100%; margin-bottom: 8px; }
+  .picker .quick { display: flex; gap: 6px; margin-bottom: 8px; }
+  .picker .quick button { flex: 1; padding: 5px 6px; font-size: 12px; }
+  .mlist { overflow-y: auto; flex: 1; border-top: 1px solid var(--border); padding-top: 6px; }
+  .mitem { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 4px; cursor: pointer; }
+  .mitem:hover { background: var(--bg); }
+  .sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); flex: none; display: inline-block; }
+  .mitem .nm { flex: 1; }
+  .tag { font-size: 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+  .hint { color: var(--text-secondary); font-size: 12px; margin-top: 6px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+  .chart-box { position: relative; height: 400px; }
+  .chart-box.sm { height: 300px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .empty { color: var(--text-secondary); font-size: 13px; padding: 30px 0; text-align: center; }
+
+  /* 작은 차트 격자 */
+  .grid-panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .panel { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 6px; }
+  .panel .ph { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+  .panel .ps { font-size: 12px; color: var(--text-secondary); margin: 2px 0 6px; min-height: 16px; }
+  .panel .pc { position: relative; height: 180px; }
+  .lg { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+  .lg .line { display: inline-block; width: 22px; height: 0; border-top: 2.5px solid var(--text-primary); vertical-align: middle; margin-right: 5px; }
+  .lg .line.dash { border-top: 2px dashed var(--prev); }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { font-size: 12px; color: var(--text-secondary); font-weight: 600; user-select: none;
+    position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+  th[data-k] { cursor: pointer; }
+  th.txt, td.txt { text-align: left; }
+  th .arr { font-size: 10px; margin-left: 3px; }
+  tbody tr:hover { background: var(--bg); }
+  tbody tr.sel td.txt { font-weight: 700; }
+  .table-wrap { max-height: 480px; overflow: auto; }
+
+  /* 시장×월 표 */
+  .mx td, .mx th { font-size: 12px; padding: 6px 8px; }
+  .mx td.stick, .mx th.stick { position: sticky; left: 0; background: var(--surface-1); z-index: 2; text-align: left; }
+  .mx th.stick { z-index: 3; }
+  .mx td.tot, .mx th.tot { font-weight: 700; border-left: 2px solid var(--border); }
+  .mx tbody tr { cursor: pointer; }
+  .mx tfoot td { font-weight: 700; border-top: 2px solid var(--border); background: var(--surface-1); position: sticky; bottom: 0; }
+
+  /* 한 시장 상세 */
+  .detail-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
+  .dk { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .dk .l { font-size: 12px; color: var(--text-secondary); }
+  .dk .v { font-size: 20px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .dk .n { font-size: 12px; color: var(--text-secondary); }
+  .detail-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+  #dTable th, #dTable td { padding: 6px 7px; font-size: 12px; }
+
+  .heat-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+  .heat td { padding: 0; border: 2px solid var(--surface-1); }
+  .heat td.cell { width: 46px; min-width: 46px; height: 28px; text-align: center; font-size: 11px; cursor: default; }
+  .heat td.txt { padding: 0 10px 0 0; border: 0; font-size: 13px; position: sticky; left: 0; background: var(--surface-1); }
+  .heat th { position: sticky; top: 0; font-weight: 500; padding: 4px 0; text-align: center; }
+  .legend-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); margin-top: 10px; }
+  .legend-bar .ramp { width: 220px; height: 10px; border-radius: 5px; }
+  .popcol { display: none; }
+  body.pop .popcol { display: table-cell; }
+
+  #tip { position: fixed; pointer-events: none; z-index: 1000; display: none;
+    background: var(--text-primary); color: var(--surface-1); padding: 6px 9px; border-radius: 6px; font-size: 12px; }
+  .upload-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .msg { font-size: 12px; }
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .compare, .two, .detail-body { grid-template-columns: 1fr; }
+    .picker { position: static; max-height: 360px; }
+    .detail-kpis { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>전통시장 월별 비교 대시보드</h1>
+    <div class="src" id="src">데이터 불러오는 중…</div>
+  </div>
+</header>
+
+<main>
+  <div class="bar main">
+    <label>데이터 <span class="seg big" id="metricSeg"></span></label>
+    <label id="ptypeWrap" style="display:none">인구 유형
+      <span class="seg big" id="ptype">
+        <button data-k="pop" class="on">합계</button><button data-k="home">주거</button><button data-k="work">직장</button><button data-k="visit">방문</button>
+      </span>
+    </label>
+  </div>
+  <div class="notice" id="popNote"></div>
+  <div class="bar">
+    <label>시작 월 <select id="start"></select></label>
+    <label>종료 월 <select id="end"></select></label>
+    <label>기간 빠른선택
+      <span class="seg" id="quickRange">
+        <button data-n="6">6개월</button><button data-n="12">12개월</button><button data-n="0">전체</button>
+      </span>
+    </label>
+    <div class="spacer"></div>
+    <button id="btnDownload" title="선택한 시장·기간·데이터의 월별 원자료를 CSV 파일로 내려받습니다">⬇ 선택 시장 원자료 다운로드 (CSV)</button>
+  </div>
+
+  <div class="kpi-head">
+    <span class="ttl">핵심 지표</span>
+    <span class="seg sm" id="kpiScope">
+      <button data-s="selected" class="on">선택 시장</button><button data-s="all">전체 시장</button>
+    </span>
+    <span class="note" id="kpiScopeNote"></span>
+  </div>
+  <section class="kpis">
+    <div class="card kpi"><div class="label" id="k1l"></div><div class="value" id="k1">-</div><div class="note" id="k1n"></div></div>
+    <div class="card kpi"><div class="label" id="k2l"></div><div class="value" id="k2">-</div><div class="note" id="k2n"></div></div>
+    <div class="card kpi"><div class="label" id="k3l"></div><div class="value" id="k3">-</div><div class="note" id="k3n"></div></div>
+    <div class="card kpi"><div class="label" id="k4l"></div><div class="value" id="k4">-</div><div class="note" id="k4n"></div></div>
+  </section>
+
+  <!-- ================= 시장별 월별 비교 ================= -->
+  <div class="sec-title" style="border-top:0; margin-top:6px; padding-top:0">
+    <h2>시장별 월별 비교 · <span class="cl"></span></h2>
+    <span class="sub">왼쪽에서 고른 시장(최대 8개)을 기준으로 비교합니다.</span>
+  </div>
+  <section class="compare">
+    <div class="card picker">
+      <h2>시장 선택</h2>
+      <div class="sub">색은 시장에 고정</div>
+      <input type="text" id="search" placeholder="시장명 검색">
+      <div class="quick">
+        <button id="top5">상위 5</button><button id="top8">상위 8</button><button id="clearSel">해제</button>
+      </div>
+      <div class="mlist" id="mlist"></div>
+      <div class="hint" id="selHint"></div>
+    </div>
+
+    <div>
+      <!-- ① 전년 같은 달 비교 -->
+      <div class="card">
+        <div class="chart-head">
+          <div>
+            <h2><span class="num">1</span>전년 같은 달 비교</h2>
+            <div class="sub">시장마다 기준 연도와 전년도를 1~12월에 겹쳐 봅니다. 점에 마우스를 올리면 같은 달 증감률이 나옵니다.</div>
+          </div>
+          <div class="ctrls"><span class="src">기준 연도</span><select id="yoyYear"></select></div>
+        </div>
+        <div class="lg"><span><span class="line" id="lgCur"></span><b id="lgCurY"></b>년 (시장 색 실선)</span><span><span class="line dash"></span><span id="lgPrevY"></span>년 (회색 점선)</span></div>
+        <div class="grid-panels" id="yoyGrid"></div>
+      </div>
+
+      <!-- ② 시장×월 표 -->
+      <div class="card">
+        <div class="chart-head">
+          <div>
+            <h2><span class="num">2</span>시장 × 월 표</h2>
+            <div class="sub" id="mxSub">행을 누르면 비교 시장에 추가·제외됩니다. 증감률 보기에서는 파랑=증가, 빨강=감소.</div>
+          </div>
+          <div class="ctrls">
+            <span class="seg sm" id="mxView"><button data-v="values" class="on">값</button><button data-v="mom">전월대비</button><button data-v="yoy">전년동월대비</button></span>
+            <span class="seg sm" id="mxRows"><button data-r="sel" class="on">선택 시장</button><button data-r="all">전체 시장</button></span>
+            <button id="mxCsv" style="padding:4px 10px;font-size:12px" title="지금 보이는 시장×월 표를 CSV 파일로 내려받습니다">⬇ 표 다운로드 (CSV)</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:520px"><table class="mx" id="mxTable"></table></div>
+      </div>
+
+      <!-- ③ 여러 시장 나란히 -->
+      <div class="card">
+        <div class="chart-head">
+          <div>
+            <h2><span class="num">3</span>여러 시장 나란히</h2>
+            <div class="sub" id="sideSub"></div>
+          </div>
+          <div class="ctrls">
+            <span class="seg sm" id="sideView"><button data-v="split" class="on">나눠 보기</button><button data-v="overlay">겹쳐 보기</button></span>
+            <span class="seg sm" id="sideAxis"><button data-a="common" class="on">공통 축</button><button data-a="own">개별 축</button></span>
+            <span class="seg sm" id="mode" style="display:none"><button data-m="amount" class="on">값</button><button data-m="index">지수(시작월=100)</button><button data-m="share">점유율(%)</button></span>
+          </div>
+        </div>
+        <div class="grid-panels" id="splitGrid"></div>
+        <div class="chart-box" id="overlayBox" style="display:none"><canvas id="trend"></canvas></div>
+      </div>
+
+      <!-- ④ 한 시장 상세 -->
+      <div class="card">
+        <div class="chart-head">
+          <div>
+            <h2><span class="num">4</span>한 시장 상세 · <span id="dTitle"></span></h2>
+            <div class="sub" id="dSub">월별 값, 전월·전년동월 대비, 같은 구분 안의 월별 순위를 봅니다.</div>
+          </div>
+          <div class="ctrls"><span class="src">시장</span><select id="focus"></select></div>
+        </div>
+        <div class="detail-kpis" id="dKpis"></div>
+        <div class="detail-body">
+          <div>
+            <div class="lg"><span><span class="sw" id="dSw"></span>선택 기간 월별 값 (막대)</span><span><span class="line dash"></span>전년 같은 달 (점선)</span></div>
+            <div class="chart-box sm"><canvas id="dChart"></canvas></div>
+            <div style="height:12px"></div>
+            <div class="chart-head"><div class="sub" id="dCompSub" style="margin:0"></div></div>
+            <div class="chart-box sm" style="height:260px"><canvas id="dComp"></canvas></div>
+          </div>
+          <div class="table-wrap" style="max-height:600px"><table id="dTable"></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 전체 현황 ================= -->
+  <div class="sec-title">
+    <h2>전체 현황 · <span class="ml"></span></h2>
+    <span class="sub" id="allSub"></span>
+  </div>
+  <section class="two">
+    <div class="card">
+      <div class="chart-head">
+        <div><h2 id="compTitle">구성</h2><div class="sub" id="compSub"></div></div>
+        <span class="seg sm" id="compMode"><button data-m="value" class="on">값</button><button data-m="pct">비중(%)</button></span>
+      </div>
+      <div class="chart-box sm"><canvas id="comp"></canvas></div>
+    </div>
+    <div class="card">
+      <h2 id="totalTitle"></h2>
+      <div class="sub">막대에 마우스를 올리면 전월대비 증감을 볼 수 있습니다.</div>
+      <div class="chart-box sm"><canvas id="total"></canvas></div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>기간 <span class="ml"></span> 상위 시장</h2>
+      <div class="sub">선택 기간 합계 기준 상위 10개 · 막대를 누르면 비교 시장에 추가·제외</div>
+      <div class="chart-box sm"><canvas id="rankBar"></canvas></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2>시장별 성과표 · <span class="ml"></span></h2>
+    <div class="sub">열 제목을 누르면 정렬, 행을 누르면 비교 시장에 추가·제외됩니다. 전월·전년동월 대비는 최근월 기준입니다.</div>
+    <div class="table-wrap">
+      <table id="rankTable">
+        <thead><tr>
+          <th data-k="rank">순위</th><th class="txt" data-k="market">시장명</th>
+          <th data-k="total">기간 합계</th><th data-k="share">점유율</th><th data-k="avg">월평균</th>
+          <th data-k="latest" id="thLatest">최근월</th><th data-k="mom">전월대비</th><th data-k="yoy">전년동월대비</th>
+          <th class="popcol" data-k="주거인구">주거</th><th class="popcol" data-k="직장인구">직장</th><th class="popcol" data-k="방문인구">방문</th>
+          <th class="txt">추이</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>전월대비 증감률 히트맵 · <span class="ml"></span></h2>
+    <div class="sub">시장 × 월. 파란색은 증가, 빨간색은 감소, 회색은 변동 없음(또는 비교 불가).</div>
+    <div class="heat-wrap"><table class="heat" id="heat"></table></div>
+    <div class="legend-bar">-20% <div class="ramp" id="ramp"></div> +20%</div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const SLOT_VARS = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"];
+const MAX_SEL = 8;
+const POP_TYPES = ["주거인구", "직장인구", "방문인구"];
+const PTYPE_LABEL = { pop: "유동인구", home: "주거인구", work: "직장인구", visit: "방문인구" };
+const CUM = "(월 누적)";
+
+const st = {
+  meta: null, metric: "sales", gubun: "all", unit: "won", label: "카드매출", family: "sales",
+  start: null, end: null, mode: "amount", compMode: "value",
+  selected: [], slot: new Map(),
+  ranking: [], sortKey: "rank", sortAsc: true,
+  kpiScope: "selected", kpiReq: 0, first: true,
+  ptype: "pop", lastFamily: null,
+  matrix: null, mxView: "values", mxRows: "sel",
+  sideView: "split", sideAxis: "common", yoyYear: null, focus: null, focusManual: false,
+};
+const charts = {};   // 이름 → Chart
+const isPop = () => st.family === "pop";
+const curMetric = () => isPop() ? st.ptype : st.metric;              // 시장별 비교에 쓰는 지표
+const curLabel = () => isPop() ? PTYPE_LABEL[st.ptype] + CUM : st.label;
+
+/* ---------- 숫자 형식 (원 / 명) ---------- */
+function won(v, d = 1) {
+  if (v == null || isNaN(v)) return "-";
+  const a = Math.abs(v);
+  if (a >= 1e12) return (v / 1e12).toFixed(d) + "조원";
+  if (a >= 1e8)  return (v / 1e8).toFixed(d) + "억원";
+  if (a >= 1e4)  return Math.round(v / 1e4).toLocaleString() + "만원";
+  return Math.round(v).toLocaleString() + "원";
+}
+function ppl(v, d = 1) {
+  if (v == null || isNaN(v)) return "-";
+  const a = Math.abs(v);
+  if (a >= 1e8) return (v / 1e8).toFixed(d) + "억명";
+  if (a >= 1e4) return (a >= 1e6 ? Math.round(v / 1e4).toLocaleString() : (v / 1e4).toFixed(d)) + "만명";
+  return Math.round(v).toLocaleString() + "명";
+}
+const fmt = (v, d) => st.unit === "won" ? won(v, d) : ppl(v, d);
+function short(v) {                                   // 표·작은 차트용 짧은 표기
+  if (v == null || isNaN(v)) return "-";
+  const a = Math.abs(v);
+  if (a >= 1e8) return (v / 1e8).toFixed(a >= 1e10 ? 0 : 1) + "억";
+  if (a >= 1e4) return (a >= 1e6 ? Math.round(v / 1e4).toLocaleString() : (v / 1e4).toFixed(1)) + "만";
+  return Math.round(v).toLocaleString();
+}
+function axisFmt(v) {
+  const a = Math.abs(v);
+  if (a >= 1e8) return (v / 1e8).toLocaleString() + "억";
+  if (a >= 1e4) return (v / 1e4).toLocaleString() + "만";
+  return v.toLocaleString();
+}
+function pct(v) {
+  if (v == null) return '<span class="src">-</span>';
+  const cls = v > 0 ? "up" : v < 0 ? "down" : "", ar = v > 0 ? "▲ " : v < 0 ? "▼ " : "";
+  return `<span class="${cls}">${ar}${v > 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+}
+const fmtPct = (v) => v == null ? "-" : (v > 0 ? "+" : "") + v.toFixed(1) + "%";
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const slotColor = (i) => css(SLOT_VARS[i % 8]);
+const gtag = (g) => g && g !== "전통시장" ? `<span class="tag" title="구역카테고리.csv 에서 구분을 찾지 못한 시장">${esc(g)}</span>` : "";
+const unitTitle = () => isPop() ? "월 누적 인원(명·시간)" : "";
+
+/* ---------- 차트 공통 ---------- */
+function mk(name, canvas, cfg) { if (charts[name]) charts[name].destroy(); charts[name] = new Chart(canvas, cfg); return charts[name]; }
+const crosshair = {
+  id: "crosshair",
+  afterDatasetsDraw(chart) {
+    const a = chart.tooltip?.getActiveElements?.();
+    if (!a || !a.length) return;
+    const x = a[0].element.x, { top, bottom } = chart.chartArea, ctx = chart.ctx;
+    ctx.save(); ctx.strokeStyle = css("--text-secondary"); ctx.globalAlpha = 0.4; ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  },
+};
+const legendCfg = () => ({ position: "top", align: "start",
+  labels: { color: css("--text-primary"), usePointStyle: true, pointStyle: "rectRounded", boxWidth: 10, boxHeight: 10 } });
+const xScale = (extra = {}) => ({ grid: { display: false }, ticks: { color: css("--text-secondary"), maxRotation: 0, autoSkip: true }, ...extra });
+const yScale = (cb, extra = {}, showUnit = true) => ({ beginAtZero: true, grid: { color: css("--grid") }, border: { display: false },
+  ticks: { color: css("--text-secondary"), callback: cb },
+  title: { display: isPop() && showUnit, text: unitTitle(), color: css("--text-secondary"), font: { size: 11 } }, ...extra });
+const baseOpts = () => ({ responsive: true, maintainAspectRatio: false, animation: { duration: 250 } });
+const getJSON = (url) => fetch(url).then(r => r.json());
+function niceMax(v) {                                  // 1·2·2.5·5 × 10^k 로 올림 → 깔끔한 축 눈금
+  if (!(v > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+  return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(x => x >= f - 1e-9) * p;
+}
+
+/* ---------- 선택 시장 (색은 시장을 따라감) ---------- */
+function colorOf(m) { return st.slot.has(m) ? css(SLOT_VARS[st.slot.get(m)]) : css("--text-secondary"); }
+function afterSelectionChange() {
+  renderPicker(); renderMatrix(); loadSide(); loadYoY(); renderTable();
+  if (st.ranking.length) drawRankBar(st.ranking.slice(0, 10));
+  loadKpi(); loadComp();
+  if (!st.focusManual || !st.meta.markets.includes(st.focus)) { st.focus = st.selected[0] || st.meta.markets[0]; fillFocus(); loadDetail(); }
+  else drawDetailColor();
+}
+function toggleMarket(m) {
+  if (st.selected.includes(m)) { st.selected = st.selected.filter(x => x !== m); st.slot.delete(m); }
+  else {
+    if (st.selected.length >= MAX_SEL) { flashHint(`최대 ${MAX_SEL}개까지 비교할 수 있습니다.`); return; }
+    const used = new Set(st.slot.values()); let s = 0; while (used.has(s)) s++;
+    st.slot.set(m, s); st.selected.push(m);
+  }
+  afterSelectionChange();
+}
+function setSelectionSilent(list) {
+  st.selected = []; st.slot.clear();
+  list.slice(0, MAX_SEL).forEach((x, i) => { st.selected.push(x); st.slot.set(x, i); });
+}
+function setSelection(list) { setSelectionSilent(list); afterSelectionChange(); }
+function flashHint(t) { const h = $("#selHint"); h.textContent = t; h.style.color = css("--bad"); setTimeout(() => { h.style.color = ""; updateHint(); }, 2000); }
+function updateHint() { $("#selHint").textContent = `${st.selected.length} / ${MAX_SEL}개 선택됨 · 목록 ${st.meta.markets.length}개 시장`; }
+
+/* ---------- 메타 (데이터·구분이 바뀔 때마다) ---------- */
+function qs(extra = {}) {
+  return new URLSearchParams({ metric: st.metric, gubun: st.gubun, start: st.start || "", end: st.end || "", ...extra }).toString();
+}
+async function loadMeta() {
+  const m = st.meta = await getJSON("/api/meta?" + new URLSearchParams({ metric: st.metric, gubun: st.gubun }));
+  st.metric = m.metric; st.unit = m.unit; st.family = m.family;
+  st.label = m.label + (m.family === "pop" ? CUM : "");
+  document.body.classList.toggle("pop", isPop());
+  if (st.lastFamily !== st.family) {
+    st.ptype = "pop"; st.lastFamily = st.family;
+    $$("#ptype button").forEach(x => x.classList.toggle("on", x.dataset.k === st.ptype));
+  }
+  $("#ptypeWrap").style.display = isPop() ? "" : "none";
+  const note = $("#popNote");
+  note.style.display = isPop() ? "block" : "none";
+  note.innerHTML = `<b>※ 유동인구 = 월 누적</b> · ${esc(m.pop_note.replace(/^유동인구는 월 누적값입니다: /, ""))}`;
+
+  $("#metricSeg").innerHTML = m.metrics.filter(x => x.primary).map(x =>
+    `<button data-k="${x.key}" class="${x.key === st.metric ? "on" : ""}">${x.label}${x.family === "pop" ? " (월 누적)" : ""}</button>`).join("");
+  $$("#metricSeg button").forEach(b => b.onclick = () => { st.metric = b.dataset.k; reload(); });
+
+  const src = Object.entries(m.sources).map(([k, v]) => `${k === "sales" ? "카드매출" : "유동인구"}: ${esc(v)}`).join(" · ");
+  $("#src").innerHTML = `${src} · ${m.months[0] ?? "-"} ~ ${m.months[m.months.length - 1] ?? "-"}`
+    + (m.is_sample ? '<span class="badge">샘플 데이터 — data 폴더에 실제 결과 파일을 넣어 주세요</span>' : "");
+  updateLabels();
+
+  const ms = m.months, opts = ms.map(x => `<option value="${x}">${x}</option>`).join("");
+  $("#start").innerHTML = opts; $("#end").innerHTML = opts;
+  if (!st.start || !ms.includes(st.start) || !ms.includes(st.end)) setRange(12);
+  else { $("#start").value = st.start; $("#end").value = st.end; }
+  fillYears();
+
+  const keep = st.selected.filter(x => m.markets.includes(x));
+  if (st.first || !keep.length) { setSelectionSilent(m.markets.slice(0, 5)); st.first = false; st.focusManual = false; }
+  else { st.selected = keep; for (const k of [...st.slot.keys()]) if (!keep.includes(k)) st.slot.delete(k); }
+  if (!st.focusManual || !m.markets.includes(st.focus)) st.focus = st.selected[0] || m.markets[0];
+  fillFocus();
+  renderPicker();
+}
+function updateLabels() {
+  $$(".ml").forEach(e => e.textContent = st.label);
+  $$(".cl").forEach(e => e.textContent = curLabel());
+  $("#totalTitle").textContent = `전체 시장 월별 ${st.label} 합계`;
+  $("#allSub").textContent = `선택 기간 · 모든 시장 기준`;
+}
+async function reload() { await loadMeta(); refresh(); }
+function setRange(n) {
+  const ms = st.meta.months;
+  st.end = ms[ms.length - 1];
+  st.start = n > 0 ? ms[Math.max(0, ms.length - n)] : ms[0];
+  $("#start").value = st.start; $("#end").value = st.end;
+  $$("#quickRange button").forEach(b => b.classList.toggle("on", +b.dataset.n === n));
+}
+function fillYears() {
+  const years = [...new Set(st.meta.months.map(m => +m.slice(0, 4)))].sort();
+  const usable = years.filter(y => years.includes(y - 1));
+  const list = usable.length ? usable : years;
+  if (!list.includes(st.yoyYear)) st.yoyYear = list[list.length - 1];
+  $("#yoyYear").innerHTML = list.map(y => `<option value="${y}" ${y === st.yoyYear ? "selected" : ""}>${y}년 vs ${y - 1}년</option>`).join("");
+}
+function fillFocus() {
+  $("#focus").innerHTML = st.meta.markets.map(m => `<option value="${esc(m)}" ${m === st.focus ? "selected" : ""}>${esc(m)}</option>`).join("");
+}
+function refresh() {
+  loadMatrix(); loadSide(); loadYoY(); loadDetail();
+  loadSummary(); loadKpi(); loadComp();
+}
+function refreshCompare() { updateLabels(); loadMatrix(); loadSide(); loadYoY(); loadDetail(); }
+
+/* ---------- 시장 선택 목록 ---------- */
+function renderPicker() {
+  const q = $("#search").value.trim();
+  const list = st.meta.markets.filter(m => !q || m.includes(q));
+  $("#mlist").innerHTML = list.map(m => {
+    const on = st.selected.includes(m), sw = on ? `background:${colorOf(m)};border-color:${colorOf(m)}` : "";
+    const tag = gtag(st.meta.market_gubun[m]);
+    return `<label class="mitem"><input type="checkbox" data-m="${esc(m)}" ${on ? "checked" : ""}>
+            <span class="sw" style="${sw}"></span><span class="nm">${esc(m)}</span>${tag}</label>`;
+  }).join("") || '<div class="hint">검색 결과가 없습니다.</div>';
+  updateHint();
+}
+
+/* ========== ① 전년 같은 달 비교 ========== */
+async function loadYoY() {
+  const Y = st.yoyYear, grid = $("#yoyGrid");
+  $("#lgCurY").textContent = Y; $("#lgPrevY").textContent = Y - 1;
+  if (!st.selected.length) { grid.innerHTML = '<div class="empty">왼쪽에서 시장을 선택해 주세요.</div>'; return; }
+  const d = await getJSON("/api/trend?" + qs({ metric: curMetric(), start: `${Y - 1}-01`, end: `${Y}-12`, markets: st.selected.join("|") }));
+  const byM = new Map(d.series.map(s => [s.market, new Map(d.months.map((m, i) => [m, s.values[i]]))]));
+  const labels = Array.from({ length: 12 }, (_, i) => `${i + 1}월`);
+  const mm = (y, i) => `${y}-${String(i + 1).padStart(2, "0")}`;
+  Object.keys(charts).filter(k => k.startsWith("yoy:")).forEach(k => { charts[k].destroy(); delete charts[k]; });
+  grid.innerHTML = st.selected.map((m, i) => `<div class="panel"><div class="ph"><span class="sw" style="background:${colorOf(m)};border-color:${colorOf(m)}"></span>${esc(m)}
+      ${gtag(st.meta.market_gubun[m])}</div><div class="ps" id="yoyS${i}"></div><div class="pc"><canvas id="yoyC${i}"></canvas></div></div>`).join("");
+  st.selected.forEach((m, i) => {
+    const ser = byM.get(m) || new Map();
+    const cur = labels.map((_, k) => ser.get(mm(Y, k)) ?? null), prev = labels.map((_, k) => ser.get(mm(Y - 1, k)) ?? null);
+    // 가장 최근의 비교 가능한 달
+    let last = -1; for (let k = 11; k >= 0; k--) if (cur[k] != null && prev[k] != null) { last = k; break; }
+    const ytdC = cur.reduce((s, v, k) => s + (v != null && prev[k] != null ? v : 0), 0);
+    const ytdP = prev.reduce((s, v, k) => s + (v != null && cur[k] != null ? v : 0), 0);
+    $(`#yoyS${i}`).innerHTML = last < 0 ? "비교할 수 있는 달이 없습니다."
+      : `${last + 1}월 ${pct((cur[last] - prev[last]) / prev[last] * 100)} · 같은 기간 누계 ${pct(ytdP ? (ytdC - ytdP) / ytdP * 100 : null)}`;
+    const c = colorOf(m);
+    charts["yoy:" + i] = new Chart($(`#yoyC${i}`), {
+      type: "line",
+      data: { labels, datasets: [
+        { label: `${Y}년`, data: cur, borderColor: c, backgroundColor: c, borderWidth: 2.5, pointRadius: 2.5, tension: 0.25, spanGaps: false },
+        { label: `${Y - 1}년`, data: prev, borderColor: css("--prev"), backgroundColor: css("--prev"), borderWidth: 1.8, borderDash: [5, 4], pointRadius: 0, tension: 0.25 },
+      ] },
+      options: { ...baseOpts(), interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: {
+          label: (x) => ` ${x.dataset.label}: ${fmt(x.parsed.y, 2)}`,
+          footer: (it) => { const k = it[0].dataIndex; return cur[k] != null && prev[k] ? `전년 같은 달 대비 ${fmtPct((cur[k] - prev[k]) / prev[k] * 100)}` : ""; } } } },
+        scales: { x: xScale({ ticks: { color: css("--text-secondary"), maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } }),
+                  y: yScale(axisFmt, { beginAtZero: false }, false) } },
+      plugins: [crosshair],
+    });
+  });
+}
+
+/* ========== ② 시장 × 월 표 ========== */
+async function loadMatrix() {
+  st.matrix = await getJSON("/api/matrix?" + qs({ metric: curMetric() }));
+  renderMatrix(); if (st.detail) drawDetail();   // 순위·점유율이 행렬에 의존
+}
+function matrixRows() {
+  if (!st.matrix) return [];
+  return st.mxRows === "sel" ? st.selected.map(m => st.matrix.rows.find(r => r.market === m)).filter(Boolean) : st.matrix.rows;
+}
+function renderMatrix() {
+  const t = $("#mxTable");
+  if (!st.matrix) return;
+  const months = st.matrix.months, rows = matrixRows(), v = st.mxView;
+  if (!rows.length) { t.innerHTML = `<tbody><tr><td class="empty">${st.mxRows === "sel" ? "왼쪽에서 시장을 선택해 주세요." : "자료가 없습니다."}</td></tr></tbody>`; return; }
+  const head = `<thead><tr><th class="stick">시장</th>${months.map(m => `<th>${m.slice(2)}</th>`).join("")}<th class="tot">${v === "values" ? "기간 합계" : "기간 평균"}</th></tr></thead>`;
+  const cell = (r, i) => {
+    if (v === "values") return `<td title="${esc(r.market)} ${months[i]}: ${fmt(r.values[i], 2)}">${short(r.values[i])}</td>`;
+    const x = r[v][i];
+    return `<td style="background:${heatColor(x)};${x != null && Math.abs(x) >= 12 ? "color:#fff" : ""}" title="${esc(r.market)} ${months[i]}: ${fmt(r.values[i], 2)}">${x == null ? "-" : fmtPct(x)}</td>`;
+  };
+  const avg = (a) => { const n = a.filter(x => x != null); return n.length ? n.reduce((s, x) => s + x, 0) / n.length : null; };
+  const body = rows.map(r => {
+    const on = st.selected.includes(r.market);
+    const dot = on ? `<span class="sw" style="background:${colorOf(r.market)};border-color:${colorOf(r.market)};margin-right:6px"></span>` : `<span class="sw" style="border:0;margin-right:6px"></span>`;
+    const tot = v === "values" ? short(r.total) : fmtPct(avg(r[v]));
+    return `<tr data-m="${esc(r.market)}" class="${on ? "sel" : ""}"><td class="stick txt">${dot}${esc(r.market)} ${gtag(r.gubun)}</td>
+      ${months.map((_, i) => cell(r, i)).join("")}<td class="tot">${tot}</td></tr>`;
+  }).join("");
+  let foot = "";
+  if (v === "values") {
+    const sums = months.map((_, i) => rows.reduce((s, r) => s + (r.values[i] || 0), 0));
+    foot = `<tfoot><tr><td class="stick txt">합계 (${rows.length}개)</td>${sums.map(x => `<td>${short(x)}</td>`).join("")}<td class="tot">${short(sums.reduce((a, b) => a + b, 0))}</td></tr></tfoot>`;
+  }
+  t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
+  $("#mxSub").textContent = `${curLabel()} · ${v === "values" ? "값(억/만 단위, 칸에 마우스를 올리면 정확한 값)" : v === "mom" ? "전월대비 증감률" : "전년 같은 달 대비 증감률"}`
+    + " · 행을 누르면 비교 시장에 추가·제외" + (v !== "values" ? " · 파랑=증가, 빨강=감소" : "");
+}
+function matrixCsv() {
+  const months = st.matrix.months, rows = matrixRows(), v = st.mxView;
+  const name = { values: curLabel(), mom: "전월대비(%)", yoy: "전년동월대비(%)" }[v];
+  const lines = [["시장명", "구분", ...months].join(",")];
+  rows.forEach(r => lines.push([r.market, r.gubun, ...months.map((_, i) => { const x = v === "values" ? r.values[i] : r[v][i]; return x == null ? "" : x; })].join(",")));
+  const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `시장x월_${name}.csv`; a.click();
+}
+
+/* ========== ③ 여러 시장 나란히 ========== */
+async function loadSide() {
+  $("#sideAxis").style.display = st.sideView === "split" ? "" : "none";
+  $("#mode").style.display = st.sideView === "overlay" ? "" : "none";
+  $("#splitGrid").style.display = st.sideView === "split" ? "" : "none";
+  $("#overlayBox").style.display = st.sideView === "overlay" ? "" : "none";
+  return st.sideView === "split" ? loadSplit() : loadOverlay();
+}
+async function loadSplit() {
+  const grid = $("#splitGrid");
+  Object.keys(charts).filter(k => k.startsWith("sp:")).forEach(k => { charts[k].destroy(); delete charts[k]; });
+  if (!st.selected.length) { grid.innerHTML = '<div class="empty">왼쪽에서 시장을 선택해 주세요.</div>'; $("#sideSub").textContent = ""; return; }
+  const d = await getJSON("/api/trend?" + qs({ metric: curMetric(), markets: st.selected.join("|") }));
+  const order = st.selected.filter(m => d.series.some(s => s.market === m));
+  const ymax = Math.max(...d.series.flatMap(s => s.values.filter(v => v != null)), 0);
+  $("#sideSub").textContent = `시장마다 선택 기간의 월별 ${curLabel()}을(를) 따로 그립니다. `
+    + (st.sideAxis === "common" ? "모든 차트의 세로축이 같아 규모를 바로 비교할 수 있습니다." : "시장마다 세로축이 달라 각자의 변화 모양을 보기 좋습니다.");
+  grid.innerHTML = order.map((m, i) => `<div class="panel"><div class="ph"><span class="sw" style="background:${colorOf(m)};border-color:${colorOf(m)}"></span>${esc(m)}
+     ${gtag(st.meta.market_gubun[m])}</div><div class="ps" id="spS${i}"></div><div class="pc"><canvas id="spC${i}"></canvas></div></div>`).join("");
+  order.forEach((m, i) => {
+    const s = d.series.find(x => x.market === m), vals = s.values, n = vals.length;
+    const tot = vals.reduce((a, b) => a + (b || 0), 0);
+    const mom = n > 1 && vals[n - 2] ? (vals[n - 1] - vals[n - 2]) / vals[n - 2] * 100 : null;
+    const best = vals.reduce((bi, v, k) => (v ?? -Infinity) > (vals[bi] ?? -Infinity) ? k : bi, 0);
+    $(`#spS${i}`).innerHTML = `합계 ${fmt(tot)} · 최근월 ${pct(mom)} · 최고 ${d.months[best]?.slice(2) ?? "-"}`;
+    charts["sp:" + i] = new Chart($(`#spC${i}`), {
+      type: "bar",
+      data: { labels: d.months.map(x => x.slice(2)), datasets: [{ data: vals, backgroundColor: colorOf(m),
+        borderRadius: { topLeft: 3, topRight: 3 }, borderSkipped: "bottom", maxBarThickness: 26 }] },
+      options: { ...baseOpts(), plugins: { legend: { display: false }, tooltip: { callbacks: {
+          title: (it) => `${m} ${d.months[it[0].dataIndex]}`,
+          label: (x) => ` ${fmt(x.parsed.y, 2)}`,
+          afterLabel: (x) => { const k = x.dataIndex; return k && vals[k - 1] ? ` 전월대비 ${fmtPct((vals[k] - vals[k - 1]) / vals[k - 1] * 100)}` : ""; } } } },
+        scales: { x: xScale({ ticks: { color: css("--text-secondary"), maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } }),
+                  y: yScale(axisFmt, st.sideAxis === "common" ? { max: niceMax(ymax) } : {}, false) } },
+    });
+  });
+}
+async function loadOverlay() {
+  const d = await getJSON("/api/trend?" + qs({ metric: curMetric(), markets: st.selected.join("|") }));
+  const datasets = d.series.map(s => {
+    let vals = s.values;
+    if (st.mode === "index") { const base = vals.find(v => v != null && v !== 0); vals = vals.map(v => v == null || !base ? null : +(v / base * 100).toFixed(1)); }
+    else if (st.mode === "share") vals = vals.map((v, i) => v == null || !d.total[i] ? null : +(v / d.total[i] * 100).toFixed(2));
+    const c = colorOf(s.market);
+    return { label: s.market, data: vals, borderColor: c, backgroundColor: c, borderWidth: 2, tension: 0.25,
+      pointRadius: d.months.length > 18 ? 0 : 3, pointHoverRadius: 5, spanGaps: true };
+  });
+  const yFmt = st.mode === "amount" ? axisFmt : st.mode === "share" ? (v => v + "%") : (v => v);
+  const tipFmt = (v) => st.mode === "amount" ? fmt(v, 2) : st.mode === "share" ? v.toFixed(2) + "%" : v.toFixed(1);
+  $("#sideSub").textContent = !datasets.length ? "왼쪽에서 시장을 선택해 주세요." : {
+    amount: `선택 시장의 월별 ${curLabel()}을(를) 한 차트에 겹쳐 봅니다.`,
+    index: "시작월을 100으로 놓은 지수 — 규모가 다른 시장의 변화 속도를 비교합니다.",
+    share: `전체 시장 합계 대비 비중(%)입니다.`,
+  }[st.mode];
+  mk("trend", $("#trend"), {
+    type: "line", data: { labels: d.months, datasets },
+    options: { ...baseOpts(), interaction: { mode: "index", intersect: false },
+      plugins: { legend: legendCfg(), tooltip: { itemSort: (a, b) => (b.parsed.y ?? -Infinity) - (a.parsed.y ?? -Infinity),
+        callbacks: { label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? "-" : tipFmt(c.parsed.y)}` } } },
+      scales: { x: xScale(), y: yScale(yFmt, { beginAtZero: st.mode !== "index" }, st.mode === "amount") } },
+    plugins: [crosshair],
+  });
+}
+
+/* ========== ④ 한 시장 상세 ========== */
+st.detail = null;
+async function loadDetail() {
+  const m = st.focus;
+  if (!m) return;
+  const ms = st.meta.months, startIdx = Math.max(0, ms.indexOf(st.start));
+  const from = ms[Math.max(0, startIdx - 12)] || st.start;            // 전년 같은 달까지
+  const [tr, comp] = await Promise.all([
+    getJSON("/api/trend?" + qs({ metric: curMetric(), start: from, end: st.end, markets: m })),
+    getJSON("/api/composition?" + qs({ markets: m })),
+  ]);
+  const ser = new Map(tr.months.map((x, i) => [x, tr.series[0]?.values[i] ?? null]));
+  const months = tr.months.filter(x => x >= st.start && x <= st.end);
+  const prevOf = (x, k) => { const p = new Date(+x.slice(0, 4), +x.slice(5) - 1 - k, 1); return `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, "0")}`; };
+  st.detail = { m, months, cur: months.map(x => ser.get(x) ?? null), prev: months.map(x => ser.get(prevOf(x, 12)) ?? null),
+                prevM: months.map(x => ser.get(prevOf(x, 1)) ?? null), comp };
+  drawDetail();
+}
+function drawDetailColor() { if (st.detail) drawDetail(); }
+function drawDetail() {
+  const D = st.detail; if (!D) return;
+  const m = D.m, c = st.selected.includes(m) ? colorOf(m) : css("--accent"), n = D.cur.length;
+  $("#dTitle").textContent = `${m} (${st.meta.market_gubun[m] || "-"})`;
+  $("#dSw").style.cssText = `background:${c};border-color:${c};margin-right:5px`;
+  const tot = D.cur.reduce((a, b) => a + (b || 0), 0);
+  const last = n - 1, momL = D.prevM[last] ? (D.cur[last] - D.prevM[last]) / D.prevM[last] * 100 : null;
+  const yoyL = D.prev[last] ? (D.cur[last] - D.prev[last]) / D.prev[last] * 100 : null;
+  const best = D.cur.reduce((bi, v, k) => (v ?? -Infinity) > (D.cur[bi] ?? -Infinity) ? k : bi, 0);
+  const worst = D.cur.reduce((bi, v, k) => (v ?? Infinity) < (D.cur[bi] ?? Infinity) ? k : bi, 0);
+  const rr = st.matrix?.rows || [], rank = rr.findIndex(r => r.market === m) + 1;
+  const share = rr.length ? tot / rr.reduce((s, r) => s + r.total, 0) * 100 : null;
+  const tile = (l, v, nn) => `<div class="dk"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${nn}</div></div>`;
+  $("#dKpis").innerHTML =
+    tile(`기간 ${esc(curLabel())} 합계`, fmt(tot), rank ? `전체 ${rr.length}개 중 ${rank}위 · 점유율 ${share.toFixed(1)}%` : "")
+    + tile(`최근월 (${D.months[last] ?? "-"})`, fmt(D.cur[last]), `전월대비 ${pct(momL)}`)
+    + tile("전년 같은 달 대비", yoyL == null ? "-" : `${yoyL > 0 ? "+" : ""}${yoyL.toFixed(1)}%`, `전년 ${fmt(D.prev[last])}`)
+    + tile("월평균", fmt(n ? tot / n : null), `${n}개월`)
+    + tile("최고 / 최저 월", `${D.months[best]?.slice(2) ?? "-"} / ${D.months[worst]?.slice(2) ?? "-"}`, `${fmt(D.cur[best])} / ${fmt(D.cur[worst])}`);
+
+  mk("dChart", $("#dChart"), {
+    data: { labels: D.months, datasets: [
+      { type: "bar", label: "선택 기간", data: D.cur, backgroundColor: c, borderRadius: { topLeft: 3, topRight: 3 }, borderSkipped: "bottom", maxBarThickness: 34, order: 2 },
+      { type: "line", label: "전년 같은 달", data: D.prev, borderColor: css("--prev"), backgroundColor: css("--prev"), borderDash: [5, 4], borderWidth: 2, pointRadius: 2, tension: 0.25, order: 1 },
+    ] },
+    options: { ...baseOpts(), interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: (x) => ` ${x.dataset.label}: ${fmt(x.parsed.y, 2)}`,
+        footer: (it) => { const k = it[0].dataIndex; return D.prev[k] ? `전년 같은 달 대비 ${fmtPct((D.cur[k] - D.prev[k]) / D.prev[k] * 100)}` : ""; } } } },
+      scales: { x: xScale(), y: yScale(axisFmt) } },
+  });
+
+  // 구성 (업종 또는 주거·직장·방문)
+  const C = D.comp, isS = C.family === "sales";
+  $("#dCompSub").textContent = isS ? (C.has_detail ? `${m} 업종 카테고리별 카드매출 구성 (월별)` : "업종 구분 자료(sales_by_category.csv)가 없어 구성을 표시하지 않습니다.")
+                                   : `${m} 주거·직장·방문인구 구성 (월별, 월 누적)`;
+  const totals = C.months.map((_, i) => C.components.reduce((s, x) => s + x.values[i], 0));
+  mk("dComp", $("#dComp"), {
+    type: "bar",
+    data: { labels: C.months, datasets: C.components.map((x, j) => ({ label: x.name, data: x.values, backgroundColor: slotColor(j),
+      borderColor: css("--surface-1"), borderWidth: { top: 2 }, borderSkipped: "bottom", maxBarThickness: 34 })) },
+    options: { ...baseOpts(), interaction: { mode: "index", intersect: false },
+      plugins: { legend: legendCfg(), tooltip: { itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: {
+        label: (x) => ` ${x.dataset.label}: ${fmt(x.parsed.y, 2)} (${totals[x.dataIndex] ? (x.parsed.y / totals[x.dataIndex] * 100).toFixed(1) : "-"}%)` } } },
+      scales: { x: { ...xScale(), stacked: true }, y: { ...yScale(axisFmt), stacked: true } } },
+  });
+  drawDetailTable();
+}
+function drawDetailTable() {
+  const D = st.detail; if (!D || !st.matrix) return;
+  const rr = st.matrix.rows;
+  const rankAt = (mon) => {                                          // 그 달 같은 구분 안 순위
+    const i = st.matrix.months.indexOf(mon); if (i < 0) return null;
+    const v = rr.map(r => r.values[i]).filter(x => x != null).sort((a, b) => b - a);
+    const me = rr.find(r => r.market === D.m)?.values[i];
+    return me == null ? null : `${v.indexOf(me) + 1}/${v.length}`;
+  };
+  $("#dTable").innerHTML = `<thead><tr><th class="txt">월</th><th>${esc(curLabel())}</th><th>전월대비</th><th>전년 같은 달</th><th>전년동월대비</th><th>순위</th></tr></thead><tbody>`
+    + D.months.map((mon, k) => `<tr><td class="txt">${mon}</td><td>${fmt(D.cur[k])}</td>
+        <td>${pct(D.prevM[k] ? (D.cur[k] - D.prevM[k]) / D.prevM[k] * 100 : null)}</td>
+        <td>${fmt(D.prev[k])}</td><td>${pct(D.prev[k] ? (D.cur[k] - D.prev[k]) / D.prev[k] * 100 : null)}</td>
+        <td>${rankAt(mon) ?? "-"}</td></tr>`).reverse().join("") + "</tbody>";
+}
+
+/* ========== 전체 현황 ========== */
+async function loadKpi() {
+  const useSel = st.kpiScope === "selected" && st.selected.length > 0;
+  const req = ++st.kpiReq;
+  const d = await getJSON("/api/kpi?" + qs({ markets: useSel ? st.selected.join("|") : "" }));
+  if (req !== st.kpiReq || !d.kpi) return;
+  const k = d.kpi, sel = k.scope === "selected", pre = sel ? "선택 시장 " : "", L = st.label;
+  $("#k1l").textContent = `${pre}기간 ${L} 합계`;
+  $("#k1").textContent = fmt(k.period_total);
+  $("#k1n").innerHTML = `${k.period_label} (${k.month_count}개월)` + (sel && k.period_share != null ? ` · 전체의 ${k.period_share.toFixed(1)}%` : "")
+    + (k.types ? "<br>" + POP_TYPES.map(t => `${t.slice(0, 2)} ${fmt(k.types[t])} (${k.period_total ? (k.types[t] / k.period_total * 100).toFixed(0) : 0}%)`).join(" · ") : "");
+  $("#k2l").textContent = `${pre}최근월 ${L} (${k.latest_month})`;
+  $("#k2").textContent = fmt(k.latest_total);
+  $("#k2n").innerHTML = `전월대비 ${pct(k.mom)} · 전년동월대비 ${pct(k.yoy)}`;
+  $("#k3l").textContent = `${pre}월평균 ${L}`;
+  $("#k3").textContent = fmt(k.monthly_avg);
+  $("#k3n").textContent = `${sel ? "선택 시장" : "전체 시장"} 기간 합계 ÷ 개월 수`;
+  $("#k4l").textContent = sel ? "선택 시장 수" : "분석 시장 수";
+  $("#k4").textContent = k.market_count.toLocaleString() + "개";
+  $("#k4n").textContent = sel ? st.selected.slice(0, 3).join(", ") + (st.selected.length > 3 ? ` 외 ${st.selected.length - 3}개` : "")
+                              : `선택 기간에 값이 있는 시장`;
+  $("#kpiScopeNote").textContent = st.kpiScope === "selected" && !st.selected.length ? "선택된 시장이 없어 전체 시장 기준으로 표시합니다."
+    : sel ? `고른 ${st.selected.length}개 시장만 집계합니다. '전체 현황'의 구성 차트도 같은 기준입니다.`
+    : `모든 시장을 집계합니다.`;
+}
+async function loadComp() {
+  const useSel = st.kpiScope === "selected" && st.selected.length > 0;
+  const d = await getJSON("/api/composition?" + qs({ markets: useSel ? st.selected.join("|") : "" }));
+  const isSales = d.family === "sales";
+  $("#compTitle").textContent = isSales ? "업종 카테고리별 카드매출 구성" : "인구 유형별 구성 (주거·직장·방문) · 월 누적";
+  const who = useSel ? `선택 시장 ${st.selected.length}개` : `전체 시장`;
+  $("#compSub").textContent = isSales && !d.has_detail ? "업종 구분이 없는 데이터입니다. sales_by_category.csv 를 넣으면 업종별 구성이 표시됩니다."
+    : `${who} 기준 · 막대에 마우스를 올리면 구성별 값과 비중을 볼 수 있습니다.`;
+  const totals = d.months.map((_, i) => d.components.reduce((s, c) => s + c.values[i], 0));
+  const pctMode = st.compMode === "pct";
+  mk("comp", $("#comp"), {
+    type: "bar",
+    data: { labels: d.months, datasets: d.components.map((c, j) => ({ label: c.name,
+      data: c.values.map((v, i) => pctMode ? (totals[i] ? +(v / totals[i] * 100).toFixed(2) : null) : v),
+      backgroundColor: slotColor(j), borderColor: css("--surface-1"), borderWidth: { top: 2 }, borderSkipped: "bottom", maxBarThickness: 40 })) },
+    options: { ...baseOpts(), interaction: { mode: "index", intersect: false },
+      plugins: { legend: legendCfg(), tooltip: { itemSort: (a, b) => b.datasetIndex - a.datasetIndex, callbacks: {
+        label: (c) => { const raw = d.components[c.datasetIndex].values[c.dataIndex], t = totals[c.dataIndex];
+          return ` ${c.dataset.label}: ${fmt(raw, 2)} (${t ? (raw / t * 100).toFixed(1) : "-"}%)`; },
+        footer: (it) => it.length ? `합계: ${fmt(totals[it[0].dataIndex], 2)}` : "" } } },
+      scales: { x: { ...xScale(), stacked: true }, y: { ...yScale(pctMode ? (v => v + "%") : axisFmt, {}, !pctMode), stacked: true, max: pctMode ? 100 : undefined } } },
+  });
+}
+async function loadSummary() {
+  const [sum, tr] = await Promise.all([getJSON("/api/summary?" + qs()), getJSON("/api/trend?" + qs())]);
+  if (!sum.kpi) return;
+  $("#thLatest").textContent = `최근월(${sum.kpi.latest_month.slice(2)})`;
+  drawTotal(tr);
+  st.ranking = sum.ranking;
+  drawRankBar(sum.ranking.slice(0, 10));
+  renderTable();
+  drawHeat(sum.heatmap);
+}
+function drawTotal(d) {
+  const mom = d.total.map((v, i) => i === 0 || !d.total[i-1] ? null : (v - d.total[i-1]) / d.total[i-1] * 100);
+  mk("total", $("#total"), {
+    type: "bar",
+    data: { labels: d.months, datasets: [{ label: "합계", data: d.total, backgroundColor: css("--accent"),
+      borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 36 }] },
+    options: { ...baseOpts(), plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: (c) => ` 합계: ${fmt(c.parsed.y, 2)}`, afterLabel: (c) => mom[c.dataIndex] == null ? "" : ` 전월대비: ${fmtPct(mom[c.dataIndex])}` } } },
+      scales: { x: xScale(), y: yScale(axisFmt) } },
+  });
+}
+function drawRankBar(rows) {
+  const base = css("--accent");
+  mk("rank", $("#rankBar"), {
+    type: "bar",
+    data: { labels: rows.map(r => r.market), datasets: [{ data: rows.map(r => r.total),
+      backgroundColor: rows.map(r => st.selected.includes(r.market) ? colorOf(r.market) : base + "55"),
+      borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: "left", maxBarThickness: 22 }] },
+    options: { ...baseOpts(), indexAxis: "y",
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${fmt(c.parsed.x, 2)} (점유율 ${rows[c.dataIndex].share}%)` } } },
+      scales: { x: yScale(axisFmt), y: { grid: { display: false }, ticks: { color: css("--text-primary") } } },
+      onClick: (e, els) => { if (els.length) toggleMarket(rows[els[0].index].market); } },
+  });
+}
+function spark(vals, color) {
+  const nums = vals.filter(x => x != null);
+  if (nums.length < 2) return "";
+  const w = 110, h = 26, mn = Math.min(...nums), mx = Math.max(...nums), r = mx - mn || 1;
+  const pts = vals.map((x, i) => x == null ? null : `${(i / (vals.length - 1) * (w - 4) + 2).toFixed(1)},${(h - 3 - (x - mn) / r * (h - 6)).toFixed(1)}`).filter(Boolean);
+  return `<svg width="${w}" height="${h}" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts.join(" ")}"/></svg>`;
+}
+function renderTable() {
+  if (!st.ranking.length) { $("#rankTable tbody").innerHTML = ""; return; }
+  const rows = [...st.ranking].sort((a, b) => {
+    const x = a[st.sortKey], y = b[st.sortKey];
+    if (x == null) return 1; if (y == null) return -1;
+    const c = typeof x === "string" ? x.localeCompare(y, "ko") : x - y;
+    return st.sortAsc ? c : -c;
+  });
+  $("#rankTable tbody").innerHTML = rows.map(r => {
+    const on = st.selected.includes(r.market), c = colorOf(r.market);
+    const dot = on ? `<span class="sw" style="background:${c};border-color:${c};margin-right:6px"></span>` : `<span style="display:inline-block;width:18px"></span>`;
+    return `<tr class="${on ? "sel" : ""}" data-m="${esc(r.market)}" style="cursor:pointer">
+      <td>${r.rank}</td><td class="txt">${dot}${esc(r.market)} ${gtag(r.gubun)}</td>
+      <td>${fmt(r.total)}</td><td>${r.share == null ? "-" : r.share.toFixed(1) + "%"}</td><td>${fmt(r.avg)}</td>
+      <td>${fmt(r.latest)}</td><td>${pct(r.mom)}</td><td>${pct(r.yoy)}</td>
+      ${POP_TYPES.map(t => `<td class="popcol">${fmt(r[t])}<br><span class="src">${r[t] != null && r.total ? (r[t] / r.total * 100).toFixed(0) + "%" : ""}</span></td>`).join("")}
+      <td class="txt">${spark(r.spark, c)}</td></tr>`;
+  }).join("");
+  $$("#rankTable th[data-k]").forEach(th => {
+    th.querySelector(".arr")?.remove();
+    if (th.dataset.k === st.sortKey) th.insertAdjacentHTML("beforeend", `<span class="arr">${st.sortAsc ? "▲" : "▼"}</span>`);
+  });
+}
+const DIV = { neg: [236, 70, 71], pos: [37, 125, 224] };
+function heatColor(v) {
+  const mid = matchMedia("(prefers-color-scheme: dark)").matches ? [56, 56, 56] : [239, 239, 239];
+  if (v == null) return `rgb(${mid.join(",")})`;
+  const t = Math.max(-1, Math.min(1, v / 20)), end = t < 0 ? DIV.neg : DIV.pos, a = Math.abs(t);
+  return `rgb(${mid.map((m, i) => Math.round(m + (end[i] - m) * a)).join(",")})`;
+}
+function drawHeat(h) {
+  const head = `<tr><th></th>${h.months.map(m => `<th>${m.slice(2)}</th>`).join("")}</tr>`;
+  const body = h.rows.map(r => `<tr><td class="txt">${esc(r.market)}</td>${r.values.map((v, i) => {
+    const strong = v != null && Math.abs(v) >= 12;
+    return `<td class="cell" style="background:${heatColor(v)};color:${strong ? "#fff" : "inherit"}"
+      data-tip="${esc(r.market)} ${h.months[i]}<br>${esc(st.label)} ${fmt(r.amounts[i], 2)}<br>전월대비 ${v == null ? "비교 불가" : fmtPct(v)}">${v == null ? "" : (v > 0 ? "+" : "") + v.toFixed(0)}</td>`;
+  }).join("")}</tr>`).join("");
+  $("#heat").innerHTML = head + body;
+  $("#ramp").style.background = `linear-gradient(90deg, ${heatColor(-20)}, ${heatColor(0)}, ${heatColor(20)})`;
+}
+
+/* ---------- 이벤트 ---------- */
+const segWire = (sel, attr, fn) => $$(`${sel} button`).forEach(b => b.onclick = () => {
+  $$(`${sel} button`).forEach(x => x.classList.toggle("on", x === b)); fn(b.dataset[attr]);
+});
+$("#mlist").addEventListener("change", e => { if (e.target.dataset.m) toggleMarket(e.target.dataset.m); });
+$("#search").addEventListener("input", renderPicker);
+const topN = (n) => setSelection((st.ranking.length ? st.ranking.map(r => r.market) : st.meta.markets).slice(0, n));
+$("#top5").onclick = () => topN(5);
+$("#top8").onclick = () => topN(8);
+$("#clearSel").onclick = () => setSelection([]);
+function clearQuick() { $$("#quickRange button").forEach(b => b.classList.remove("on")); }
+$("#start").onchange = e => { st.start = e.target.value; if (st.start > st.end) { st.end = st.start; $("#end").value = st.end; } clearQuick(); refresh(); };
+$("#end").onchange = e => { st.end = e.target.value; if (st.end < st.start) { st.start = st.end; $("#start").value = st.start; } clearQuick(); refresh(); };
+$$("#quickRange button").forEach(b => b.onclick = () => { setRange(+b.dataset.n); refresh(); });
+segWire("#ptype", "k", v => { st.ptype = v; refreshCompare(); });
+segWire("#mxView", "v", v => { st.mxView = v; renderMatrix(); });
+segWire("#mxRows", "r", v => { st.mxRows = v; renderMatrix(); });
+segWire("#sideView", "v", v => { st.sideView = v; loadSide(); });
+segWire("#sideAxis", "a", v => { st.sideAxis = v; loadSide(); });
+segWire("#mode", "m", v => { st.mode = v; loadOverlay(); });
+segWire("#compMode", "m", v => { st.compMode = v; loadComp(); });
+segWire("#kpiScope", "s", v => { st.kpiScope = v; loadKpi(); loadComp(); });
+$("#yoyYear").onchange = e => { st.yoyYear = +e.target.value; loadYoY(); };
+$("#focus").onchange = e => { st.focus = e.target.value; st.focusManual = true; loadDetail(); };
+$("#mxCsv").onclick = matrixCsv;
+$("#mxTable").addEventListener("click", e => { const tr = e.target.closest("tr[data-m]"); if (tr) toggleMarket(tr.dataset.m); });
+$$("#rankTable th[data-k]").forEach(th => th.onclick = () => {
+  const k = th.dataset.k;
+  if (st.sortKey === k) st.sortAsc = !st.sortAsc; else { st.sortKey = k; st.sortAsc = ["rank", "market", "gubun"].includes(k); }
+  renderTable();
+});
+$("#rankTable tbody").addEventListener("click", e => { const tr = e.target.closest("tr[data-m]"); if (tr) toggleMarket(tr.dataset.m); });
+$("#btnDownload").onclick = () => { location.href = "/api/download?" + qs({ metric: curMetric(), markets: st.selected.join("|") }); };
+
+const tip = $("#tip");
+$("#heat").addEventListener("mousemove", e => {
+  const td = e.target.closest("td[data-tip]");
+  if (!td) { tip.style.display = "none"; return; }
+  tip.innerHTML = td.dataset.tip; tip.style.display = "block";
+  tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY + 12) + "px";
+});
+$("#heat").addEventListener("mouseleave", () => tip.style.display = "none");
+
+reload();
+</script>
+</body>
+</html>
